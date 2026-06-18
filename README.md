@@ -34,26 +34,67 @@ Two ways a follow-up is created:
    (`RC_DEALERSHIP_FOLLOWUP_SCAN_ENABLED`) detects RO/declined-service email and
    forwards it. Idempotent on the email uid, so the two paths never duplicate.
 
+## Module 2 — Reputation / Review Desk
+
+Monitor, respond to, and solicit customer reviews. Reviews arrive as **platform
+notification email** (Google / DealerRater / Cars.com / Facebook / Yelp all
+email the dealer on a new review). This module parses the notification into a
+structured review (platform, reviewer, rating, text, **sales-vs-service**,
+sentiment), **drafts an on-brand, FTC-safe response**, and flags **negatives
+urgently** for service recovery. It also **drafts review-request messages** to
+send happy customers after a visit, and tracks average rating + awaiting-response.
+
+> **Boundary held deliberately: draft-and-assist, the operator posts.** The
+> assistant cannot auto-post (Google's API prohibits automated/bulk posting and
+> AI responses require human review) and cannot pull review feeds without a
+> platform API / reputation platform (Podium/Birdeye). FTC 16 CFR 465:
+> solicitation is fine, incentives must NOT be conditioned on sentiment,
+> responses must be factual. The review-request drafter never offers incentives
+> or gates by sentiment. Research note: the "speed-to-lead" and "Google = 87% of
+> auto reviews / each review = N visits" stats were refuted and are not used; the
+> durable, corroborated finding is that *replying* to reviews improves ratings
+> (Proserpio/Zervas, HBR) and consumers expect prompt responses.
+
 ## Architecture
 
 A discoverable Hexxy PA plugin, same shape as `hexpi-mutual-insurance`: a
 **FastAPI** service (REST + SSE), **SQLite** persistence, a background nudge
 loop that pushes to the PA via `POST {pa}/admin/api/notifications/dispatch`,
 discovered by the PA backend probing `GET /healthz` when `RC_CAR_DEALERSHIP_URL`
-is set; the app then shows the **Follow-ups** tab while the service is healthy.
+is set; the app then shows the **Follow-ups** + **Reviews** tabs while the
+service is healthy. One install, multiple modules.
 
 ```
 src/hexpi_car_dealership/
   config.py        RC_-prefixed settings (port 8133)
+  # Module 1 — Service Follow-up
   followups_db.py  SQLite store (followups, declined_services, audit)
   followups.py     RO parse + outreach draft + APIRouter + due-nudge
-  llm.py           chat-router (Hexxy) client w/ heuristic fallback
-  notifications.py push new/due follow-up alerts to the PA
   scheduler.py     background due-follow-up nudge loop
+  # Module 2 — Review Desk
+  reviews_db.py    SQLite store (reviews, audit) — own db file
+  reviews.py       review parse + response draft + request draft + APIRouter
+  # shared
+  llm.py           chat-router (Hexxy) client w/ heuristic fallback
+  notifications.py push follow-up + negative-review alerts to the PA
   events.py        in-process pub/sub for SSE
-  main.py          FastAPI app (healthz, REST, SSE)
+  main.py          FastAPI app (healthz, REST, SSE; mounts both modules)
   cli.py           `serve` / `notify-due`
 ```
+
+### Review Desk API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/reviews/from_email` | parse review-notification email → review + drafted response (idempotent on uid) |
+| POST | `/api/reviews` | manual review (paste) |
+| GET | `/api/reviews[?status=&sentiment=]` | queue (unresponded + negatives first) |
+| GET | `/api/reviews/summary` | avg rating, awaiting, negatives-open, by-sentiment |
+| GET | `/api/reviews/{id}` | full review + audit |
+| PATCH | `/api/reviews/{id}` | status / department / sentiment / notes |
+| POST | `/api/reviews/{id}/redraft` | regenerate the response draft |
+| POST | `/api/reviews/{id}/responded` | mark responded (operator posted it) |
+| POST | `/api/reviews/request_draft` | draft a post-visit review-request message |
 
 ### API
 
@@ -89,11 +130,12 @@ On the **PA backend** host:
 ```bash
 RC_CAR_DEALERSHIP_URL=http://<this-service-app-reachable-host>:8133
 RC_DEALERSHIP_FOLLOWUP_SCAN_ENABLED=1   # optional: auto-detect RO email
+RC_DEALERSHIP_REVIEW_SCAN_ENABLED=1     # optional: auto-detect review-notification email
 ```
 
 The PA `/admin/api/capabilities` then advertises the plugin, the app probes
-`/healthz`, and the **Follow-ups** tab appears within ~20s (provided the shipped
-app build includes the tab code).
+`/healthz`, and the **Follow-ups** + **Reviews** tabs appear within ~20s
+(provided the shipped app build includes the tab code).
 
 ## Context
 
@@ -107,8 +149,20 @@ points are the inbox action + the email scanner + manual entry.
 
 **Module 1 — Service Follow-up (Phase 1):** RO email → declined-service parse
 (LLM + heuristic fallback), outreach drafting, timed follow-up with due nudges,
-pipeline value tracking, SSE. Tests: `pytest`.
+pipeline value tracking, SSE.
 
-**Roadmap (per research):** Reputation / Review Response, Lead & Trade-in Desk,
-Deal Disclosure Checker (Atlantic-province configurable), and a future PBS DMS
-integration to pull declined services directly.
+**Module 2 — Review Desk (Phase 1):** review-notification email → parse
+(platform/reviewer/rating/dept/sentiment) + drafted on-brand FTC-safe response,
+negatives flagged urgently, review-request drafter, avg-rating/awaiting summary.
+Draft-and-assist (operator posts).
+
+13 tests green (follow-up: parse/store/due/lifecycle/snooze; review: platform/
+rating/sentiment/dept heuristics, store/dedupe/summary, from_email draft+negative
+flag, responded, request draft).
+
+**Roadmap (per research):** Lead & Trade-in Desk, Deal Disclosure Checker
+(Atlantic-province configurable), a future PBS DMS integration (pull declined
+services directly), and review-platform API integration for auto-pull/post (today
+it's email-in + operator-posts).
+
+Tests: `pytest`.

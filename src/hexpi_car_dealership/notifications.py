@@ -43,6 +43,19 @@ async def push_new_followup(*, followup_id: str, customer: str, value: float) ->
     }, log_msg=f"new followup: {customer}")
 
 
+async def push_negative_review(*, review_id: str, platform: str, reviewer: str,
+                               rating: int | None) -> bool:
+    """A negative review landed — surface it urgently for fast service recovery."""
+    stars = f"{rating}★ " if rating is not None else ""
+    title = f"Negative review: {stars}{platform}".strip()
+    body = f"{reviewer or 'A customer'} left a critical review — draft a reply and respond."
+    return await _dispatch({
+        "title": title, "body": body, "urgency": "urgent", "source": SOURCE,
+        "action": {"kind": "open_review", "review_id": review_id},
+        "action_url": "", "silent": False,
+    }, log_msg=f"negative review: {platform} ({reviewer})")
+
+
 async def _dispatch(payload: dict, *, log_msg: str) -> bool:
     url = settings.pa_notifications_url.strip()
     if not url:

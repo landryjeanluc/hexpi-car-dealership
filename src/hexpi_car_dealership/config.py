@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     # ── Service ──────────────────────────────────────────────────────────
     host: str = "127.0.0.1"
     port: int = 8133  # 8132 = mutual-insurance; keep unique per plugin.
-    db_path: str = "./data/dealership.db"
+    db_path: str = "./data/dealership.db"          # Service Follow-up module
+    review_db_path: str = "./data/reviews.db"       # Review Desk module
 
     # ── Chat-router (Hexxy) for LLM parse/draft ──────────────────────────
     # Falls back to heuristics if unreachable, so nothing hard-fails.
