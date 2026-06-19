@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     port: int = 8133  # 8132 = mutual-insurance; keep unique per plugin.
     db_path: str = "./data/dealership.db"          # Service Follow-up module
     review_db_path: str = "./data/reviews.db"       # Review Desk module
+    lead_db_path: str = "./data/leads.db"           # Lead & Trade-in Desk module
 
     # ── Chat-router (Hexxy) for LLM parse/draft ──────────────────────────
     # Falls back to heuristics if unreachable, so nothing hard-fails.

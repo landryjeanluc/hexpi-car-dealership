@@ -43,6 +43,26 @@ async def push_new_followup(*, followup_id: str, customer: str, value: float) ->
     }, log_msg=f"new followup: {customer}")
 
 
+async def push_new_lead(*, lead_id: str, kind: str, customer: str, platform: str) -> bool:
+    label = "trade-in" if kind == "trade_in" else "sales"
+    title = f"New {label} lead: {customer or 'customer'}"
+    body = f"From {platform or 'the web'} — draft a reply and respond."
+    return await _dispatch({
+        "title": title, "body": body, "urgency": "noted", "source": SOURCE,
+        "action": {"kind": "open_lead", "lead_id": lead_id}, "action_url": "", "silent": True,
+    }, log_msg=f"new lead: {customer} ({label})")
+
+
+async def push_lead_due(*, lead_id: str, customer: str, kind: str) -> bool:
+    label = "trade-in" if kind == "trade_in" else "sales"
+    title = f"Follow up: {customer or 'lead'}"
+    body = f"Time for the next touch on this {label} lead."
+    return await _dispatch({
+        "title": title, "body": body, "urgency": "noted", "source": SOURCE,
+        "action": {"kind": "open_lead", "lead_id": lead_id}, "action_url": "", "silent": True,
+    }, log_msg=f"lead due: {customer}")
+
+
 async def push_negative_review(*, review_id: str, platform: str, reviewer: str,
                                rating: int | None) -> bool:
     """A negative review landed — surface it urgently for fast service recovery."""

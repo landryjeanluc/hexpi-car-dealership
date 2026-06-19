@@ -55,14 +55,34 @@ send happy customers after a visit, and tracks average rating + awaiting-respons
 > durable, corroborated finding is that *replying* to reviews improves ratings
 > (Proserpio/Zervas, HBR) and consumers expect prompt responses.
 
+## Module 3 — Lead & Trade-in Desk
+
+Triages inbound **sales** and **trade-in** leads from email. When the email
+carries an **ADF/XML** payload (the universal North-American lead format
+marketplaces send), it's parsed **deterministically**; otherwise the LLM parses
+it (heuristic fallback). For each lead it: structures customer + vehicle-of-
+interest (sales) or trade vehicle (year/make/model/**trim**/mileage/VIN/
+condition), lists **still-missing fields**, **drafts a first reply** (asking for
+missing trade details + noting appraisal is subject to inspection), and
+schedules a **next-touch follow-up** nudge (buyers convert late). Plus a
+standalone **listing-description generator** (VIN/specs → consistent copy).
+
+> Boundary held: **draft-and-assist.** No CRM/DMS (PBS) write, no live
+> marketplace feed-pull, and **no pricing** — appraisal/listing values need
+> vAuto / AccuTrade / Canadian Black Book live comps; exact OEM-installed options
+> need a VIN build-data lookup. Research note: the "speed-to-lead" stat canon
+> (5-min, "78% buy from first responder", 100x/21x) was refuted and is not used;
+> the durable justification is that fast/consistent response is rare in practice
+> (Drift: only 7% respond fast) and follow-up should extend ~60 days.
+
 ## Architecture
 
 A discoverable Hexxy PA plugin, same shape as `hexpi-mutual-insurance`: a
 **FastAPI** service (REST + SSE), **SQLite** persistence, a background nudge
 loop that pushes to the PA via `POST {pa}/admin/api/notifications/dispatch`,
 discovered by the PA backend probing `GET /healthz` when `RC_CAR_DEALERSHIP_URL`
-is set; the app then shows the **Follow-ups** + **Reviews** tabs while the
-service is healthy. One install, multiple modules.
+is set; the app then shows the **Follow-ups** + **Reviews** + **Leads** tabs
+while the service is healthy. One install, multiple modules.
 
 ```
 src/hexpi_car_dealership/
@@ -70,17 +90,35 @@ src/hexpi_car_dealership/
   # Module 1 — Service Follow-up
   followups_db.py  SQLite store (followups, declined_services, audit)
   followups.py     RO parse + outreach draft + APIRouter + due-nudge
-  scheduler.py     background due-follow-up nudge loop
   # Module 2 — Review Desk
   reviews_db.py    SQLite store (reviews, audit) — own db file
   reviews.py       review parse + response draft + request draft + APIRouter
+  # Module 3 — Lead & Trade-in Desk
+  leads_db.py      SQLite store (leads, audit) — own db file
+  leads.py         ADF/XML + LLM parse + reply draft + listing generator + APIRouter
   # shared
   llm.py           chat-router (Hexxy) client w/ heuristic fallback
-  notifications.py push follow-up + negative-review alerts to the PA
+  notifications.py push follow-up / review / lead alerts to the PA
+  scheduler.py     background due-nudge loop (follow-ups + leads)
   events.py        in-process pub/sub for SSE
-  main.py          FastAPI app (healthz, REST, SSE; mounts both modules)
+  main.py          FastAPI app (healthz, REST, SSE; mounts all modules)
   cli.py           `serve` / `notify-due`
 ```
+
+### Lead & Trade-in API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/leads/from_email` | parse lead email (ADF-first) → lead + drafted reply (idempotent on uid) |
+| POST | `/api/leads` | manual lead |
+| GET | `/api/leads[?kind=&status=]` | queue (due-soonest first) |
+| GET | `/api/leads/summary` | open / due-now / by-kind / by-status |
+| GET | `/api/leads/{id}` | full lead + audit |
+| PATCH | `/api/leads/{id}` | status / assignee / notes / follow_up_at |
+| POST | `/api/leads/{id}/redraft` | regenerate the reply |
+| POST | `/api/leads/{id}/responded` | mark first response sent |
+| POST | `/api/leads/{id}/snooze` | push follow_up_at (+N days) |
+| POST | `/api/leads/listing_draft` | generate a used-vehicle listing description |
 
 ### Review Desk API
 
@@ -131,11 +169,12 @@ On the **PA backend** host:
 RC_CAR_DEALERSHIP_URL=http://<this-service-app-reachable-host>:8133
 RC_DEALERSHIP_FOLLOWUP_SCAN_ENABLED=1   # optional: auto-detect RO email
 RC_DEALERSHIP_REVIEW_SCAN_ENABLED=1     # optional: auto-detect review-notification email
+RC_DEALERSHIP_LEAD_SCAN_ENABLED=1       # optional: auto-detect ADF/marketplace leads
 ```
 
 The PA `/admin/api/capabilities` then advertises the plugin, the app probes
-`/healthz`, and the **Follow-ups** + **Reviews** tabs appear within ~20s
-(provided the shipped app build includes the tab code).
+`/healthz`, and the **Follow-ups** + **Reviews** + **Leads** tabs appear within
+~20s (provided the shipped app build includes the tab code).
 
 ## Context
 
@@ -156,13 +195,19 @@ pipeline value tracking, SSE.
 negatives flagged urgently, review-request drafter, avg-rating/awaiting summary.
 Draft-and-assist (operator posts).
 
-13 tests green (follow-up: parse/store/due/lifecycle/snooze; review: platform/
-rating/sentiment/dept heuristics, store/dedupe/summary, from_email draft+negative
-flag, responded, request draft).
+**Module 3 — Lead & Trade-in Desk (Phase 1):** sales/trade-in lead email →
+ADF-XML-first parse (LLM + heuristic fallback) + missing-info detection +
+drafted first reply + next-touch follow-up nudges + listing-description
+generator. Draft-and-assist (no CRM/DMS write, no pricing).
 
-**Roadmap (per research):** Lead & Trade-in Desk, Deal Disclosure Checker
-(Atlantic-province configurable), a future PBS DMS integration (pull declined
-services directly), and review-platform API integration for auto-pull/post (today
-it's email-in + operator-posts).
+20 tests green (follow-up: parse/store/due/lifecycle/snooze; review: heuristics,
+store/dedupe/summary, from_email draft+negative flag; lead: ADF parse, heuristic
+trade detection/missing-info, store dedupe/summary/due, from_email + lifecycle +
+listing draft).
+
+**Roadmap (per research):** Deal Disclosure Checker (Atlantic-province
+configurable), a future PBS DMS integration (pull declined services / leads
+directly, write-back), review-platform API integration for auto-pull/post, and
+appraisal-pricing tool hooks (vAuto/AccuTrade/Canadian Black Book).
 
 Tests: `pytest`.
