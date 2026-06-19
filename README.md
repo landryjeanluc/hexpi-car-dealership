@@ -75,14 +75,34 @@ standalone **listing-description generator** (VIN/specs → consistent copy).
 > the durable justification is that fast/consistent response is rare in practice
 > (Drift: only 7% respond fast) and follow-up should extend ~60 days.
 
+## Module 4 — Deal Disclosure Checker
+
+A **region-configurable** used-vehicle disclosure checklist for each deal: pick
+the jurisdiction, get the required-disclosure items, mark each **Disclosed /
+Missing / N-A**, and catch missing **required** disclosures *before the deal
+closes* — with an audit trail. Forward a deal document / vehicle-history email
+and the LLM **pre-fills** which disclosures appear addressed.
+
+> **Honest scoping (research 2026-06-18):** Ontario (OMVIC/MVDA) is the only
+> in-scope jurisdiction with a richly codified mandatory-disclosure regime (~25
+> written disclosures + 90-day rescission), so **ON is fully populated and
+> statutory**. **Atlantic-Canada disclosure law is thin** at the regulator level
+> — **NB** confirms a water-damage obligation (CPWALA); **NS** has no enacted
+> itemized disclosure act (Bill 172 never passed — licensing/license-risk only);
+> **PE/NL** have no confirmed itemized regime. So for Atlantic provinces this is
+> a **best-practice deal-documentation checklist** (most items not statutory,
+> "verify locally"), not a compliance mandate. The tool **assists — it does not
+> replace** your DMS (PBS) deal or legal/compliance sign-off, and rules change.
+> Set the dealership's province via `RC_DEFAULT_JURISDICTION`.
+
 ## Architecture
 
 A discoverable Hexxy PA plugin, same shape as `hexpi-mutual-insurance`: a
 **FastAPI** service (REST + SSE), **SQLite** persistence, a background nudge
 loop that pushes to the PA via `POST {pa}/admin/api/notifications/dispatch`,
 discovered by the PA backend probing `GET /healthz` when `RC_CAR_DEALERSHIP_URL`
-is set; the app then shows the **Follow-ups** + **Reviews** + **Leads** tabs
-while the service is healthy. One install, multiple modules.
+is set; the app then shows the **Follow-ups** + **Reviews** + **Leads** +
+**Disclosure** tabs while the service is healthy. One install, multiple modules.
 
 ```
 src/hexpi_car_dealership/
@@ -96,6 +116,10 @@ src/hexpi_car_dealership/
   # Module 3 — Lead & Trade-in Desk
   leads_db.py      SQLite store (leads, audit) — own db file
   leads.py         ADF/XML + LLM parse + reply draft + listing generator + APIRouter
+  # Module 4 — Deal Disclosure Checker
+  disclosure_templates.py  per-jurisdiction checklists (ON statutory; Atlantic best-practice)
+  dealchecks_db.py SQLite store (deal checks + items json + audit) — own db file
+  dealchecks.py    build checklist + LLM pre-fill + gap detection + APIRouter
   # shared
   llm.py           chat-router (Hexxy) client w/ heuristic fallback
   notifications.py push follow-up / review / lead alerts to the PA
@@ -119,6 +143,20 @@ src/hexpi_car_dealership/
 | POST | `/api/leads/{id}/responded` | mark first response sent |
 | POST | `/api/leads/{id}/snooze` | push follow_up_at (+N days) |
 | POST | `/api/leads/listing_draft` | generate a used-vehicle listing description |
+
+### Deal Disclosure API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/dealchecks/jurisdictions` | available jurisdictions (+ statutory flag, note) |
+| POST | `/api/dealchecks/from_email` | parse deal doc → checklist + LLM pre-fill (idempotent on uid) |
+| POST | `/api/dealchecks` | new manual check for a jurisdiction |
+| GET | `/api/dealchecks[?status=]` | deal checks (gaps surfaced) |
+| GET | `/api/dealchecks/summary` | open / open-with-gaps counts |
+| GET | `/api/dealchecks/{id}` | full check (items + meta + audit) |
+| PATCH | `/api/dealchecks/{id}` | customer / vehicle / notes |
+| POST | `/api/dealchecks/{id}/items/{item_id}` | set an item present / missing / na |
+| POST | `/api/dealchecks/{id}/close` | close (warns + logs if required gaps remain) |
 
 ### Review Desk API
 
@@ -200,14 +238,19 @@ ADF-XML-first parse (LLM + heuristic fallback) + missing-info detection +
 drafted first reply + next-touch follow-up nudges + listing-description
 generator. Draft-and-assist (no CRM/DMS write, no pricing).
 
-20 tests green (follow-up: parse/store/due/lifecycle/snooze; review: heuristics,
-store/dedupe/summary, from_email draft+negative flag; lead: ADF parse, heuristic
-trade detection/missing-info, store dedupe/summary/due, from_email + lifecycle +
-listing draft).
+**Module 4 — Deal Disclosure Checker (Phase 1):** region-configurable
+disclosure checklist (ON statutory / Atlantic best-practice), per-deal item
+tracking (Disclosed/Missing/N-A), LLM pre-fill from a forwarded deal doc, gap
+detection before close, audit trail. Assists — not legal/compliance sign-off.
 
-**Roadmap (per research):** Deal Disclosure Checker (Atlantic-province
-configurable), a future PBS DMS integration (pull declined services / leads
-directly, write-back), review-platform API integration for auto-pull/post, and
-appraisal-pricing tool hooks (vAuto/AccuTrade/Canadian Black Book).
+28 tests green (follow-up; review; lead incl. ADF parse; dealcheck: ON-statutory
+vs Atlantic-best-practice templates, item-id seeding + missing-required math,
+jurisdictions/from_email-prefill/lifecycle/close API).
+
+**Roadmap (per research):** a future PBS DMS integration (pull declined services
+/ leads / deal docs directly, write-back), review-platform API integration for
+auto-pull/post, appraisal-pricing tool hooks (vAuto/AccuTrade/Canadian Black
+Book), and deeper Atlantic-province disclosure rules as they're confirmed (NB MVA
+regs, NS CPA/MVA amendments, PEI/NL — see research open questions).
 
 Tests: `pytest`.

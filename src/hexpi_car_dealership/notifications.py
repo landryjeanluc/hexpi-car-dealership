@@ -63,6 +63,17 @@ async def push_lead_due(*, lead_id: str, customer: str, kind: str) -> bool:
     }, log_msg=f"lead due: {customer}")
 
 
+async def push_disclosure_gap(*, dealcheck_id: str, vehicle: str, missing: int) -> bool:
+    """A deal check came in with missing required disclosures — flag before close."""
+    title = f"Disclosure gaps: {vehicle or 'deal'}"
+    body = f"{missing} required disclosure(s) not yet addressed — review before the deal closes."
+    return await _dispatch({
+        "title": title, "body": body, "urgency": "noted", "source": SOURCE,
+        "action": {"kind": "open_dealcheck", "dealcheck_id": dealcheck_id},
+        "action_url": "", "silent": True,
+    }, log_msg=f"disclosure gaps: {vehicle} ({missing})")
+
+
 async def push_negative_review(*, review_id: str, platform: str, reviewer: str,
                                rating: int | None) -> bool:
     """A negative review landed — surface it urgently for fast service recovery."""

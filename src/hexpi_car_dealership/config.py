@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     db_path: str = "./data/dealership.db"          # Service Follow-up module
     review_db_path: str = "./data/reviews.db"       # Review Desk module
     lead_db_path: str = "./data/leads.db"           # Lead & Trade-in Desk module
+    dealcheck_db_path: str = "./data/dealchecks.db" # Deal Disclosure Checker module
+    # Default disclosure jurisdiction for new deal checks (ON | NB | NS | PE | NL
+    # | GENERAL). Set to the dealership's province.
+    default_jurisdiction: str = "GENERAL"
 
     # ── Chat-router (Hexxy) for LLM parse/draft ──────────────────────────
     # Falls back to heuristics if unreachable, so nothing hard-fails.

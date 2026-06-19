@@ -18,6 +18,8 @@ from .config import settings
 from .events import broadcaster
 from .followups import router as followups_router
 from .followups_db import FollowupStore
+from .dealchecks import router as dealchecks_router
+from .dealchecks_db import DealCheckStore
 from .leads import router as leads_router
 from .leads_db import LeadStore
 from .reviews import router as reviews_router
@@ -38,6 +40,9 @@ async def lifespan(app: FastAPI):
     leads = LeadStore(settings.lead_db_path)
     leads.open()
     app.state.leads = leads
+    dealchecks = DealCheckStore(settings.dealcheck_db_path)
+    dealchecks.open()
+    app.state.dealchecks = dealchecks
     task = None
     if settings.scan_enabled:
         task = asyncio.create_task(run_scanner(store, leads=leads))
@@ -53,12 +58,14 @@ async def lifespan(app: FastAPI):
         store.close()
         reviews.close()
         leads.close()
+        dealchecks.close()
 
 
 app = FastAPI(title="HexPi Car Dealership", version=__version__, lifespan=lifespan)
 app.include_router(followups_router)
 app.include_router(reviews_router)
 app.include_router(leads_router)
+app.include_router(dealchecks_router)
 
 try:  # pragma: no cover - fleet-only
     from hexpi_errors.fastapi import install_error_handlers  # type: ignore
@@ -79,7 +86,7 @@ async def capabilities() -> dict:
         "id": "car-dealership",
         "display_name": "Dealership",
         "version": __version__,
-        "modules": ["service-followup", "review-desk", "lead-trade-desk"],
+        "modules": ["service-followup", "review-desk", "lead-trade-desk", "disclosure-checker"],
     }
 
 
