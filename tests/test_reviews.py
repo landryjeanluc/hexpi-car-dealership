@@ -20,6 +20,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main.settings, "db_path", str(tmp_path / "d.db"))
     monkeypatch.setattr(config.settings, "review_db_path", str(tmp_path / "r.db"))
     monkeypatch.setattr(main.settings, "review_db_path", str(tmp_path / "r.db"))
+    monkeypatch.setattr(config.settings, "invoice_exception_db_path", str(tmp_path / "i.db"))
+    monkeypatch.setattr(main.settings, "invoice_exception_db_path", str(tmp_path / "i.db"))
     monkeypatch.setattr(main.settings, "scan_enabled", False)
     monkeypatch.setattr(config.settings, "pa_notifications_url", "")
 

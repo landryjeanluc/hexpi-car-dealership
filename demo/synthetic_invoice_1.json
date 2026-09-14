@@ -1,0 +1,11 @@
+{
+  "vendor_name": "Northstar Parts Supply",
+  "invoice_number": "NPS-10482",
+  "po_number": "PO-7781",
+  "amount": "4318.87",
+  "currency": "CAD",
+  "invoice_date": "2026-09-03",
+  "received_at": "2026-09-03T14:00:00Z",
+  "source_ref": "synthetic://invoice/NPS-10482/first",
+  "source_type": "synthetic_demo"
+}

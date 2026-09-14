@@ -95,6 +95,22 @@ and the LLM **pre-fills** which disclosures appear addressed.
 > replace** your DMS (PBS) deal or legal/compliance sign-off, and rules change.
 > Set the dealership's province via `RC_DEFAULT_JURISDICTION`.
 
+## Module 5 — Supplier Invoice Exception Desk
+
+Accepts structured supplier-invoice facts, compares each new invoice against
+prior records using deterministic normalized keys, and produces an explainable
+exception case:
+
+- **Exact duplicate:** same vendor, invoice number, and amount.
+- **Conflicting duplicate:** same vendor and invoice number with a different amount.
+- **Probable duplicate:** same vendor, purchase order, and amount with a different invoice number.
+- **Clear:** no configured duplicate rule matched; this is not payment or posting approval.
+
+Every flagged case shows the matched fields and prior source record, requires a
+controller review decision, and retains the review in an audit trail. The module
+has no payment, accounting-posting, supplier-message, or vendor-master write
+capability.
+
 ## Architecture
 
 A discoverable Hexxy PA plugin, same shape as `hexpi-mutual-insurance`: a
@@ -120,6 +136,9 @@ src/hexpi_car_dealership/
   disclosure_templates.py  per-jurisdiction checklists (ON statutory; Atlantic best-practice)
   dealchecks_db.py SQLite store (deal checks + items json + audit) — own db file
   dealchecks.py    build checklist + LLM pre-fill + gap detection + APIRouter
+  # Module 5 — Supplier Invoice Exception Desk
+  invoice_exceptions_db.py  invoice facts + deterministic cases + review audit
+  invoice_exceptions.py     duplicate/conflict rules + controller-review API
   # shared
   llm.py           chat-router (Hexxy) client w/ heuristic fallback
   notifications.py push follow-up / review / lead alerts to the PA
@@ -172,6 +191,16 @@ src/hexpi_car_dealership/
 | POST | `/api/reviews/{id}/responded` | mark responded (operator posted it) |
 | POST | `/api/reviews/request_draft` | draft a post-visit review-request message |
 
+### Supplier Invoice Exception API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/invoice-exceptions/analyze` | store invoice facts and compare against prior records |
+| GET | `/api/invoice-exceptions[?status=]` | list cases and controller-review state |
+| GET | `/api/invoice-exceptions/summary` | total, review-required, and duplicate-flag counts |
+| GET | `/api/invoice-exceptions/{id}` | inspect source facts, matched prior invoice, and audit |
+| POST | `/api/invoice-exceptions/{id}/review` | record controller decision and note |
+
 ### API
 
 | Method | Path | Purpose |
@@ -198,6 +227,16 @@ cp .env.template .env
 hexpi-car-dealership serve        # http://127.0.0.1:8133
 curl localhost:8133/healthz
 ```
+
+Run the synthetic supplier-invoice demonstration after the service is healthy:
+
+```bash
+python demo/run_invoice_demo.py
+```
+
+The first invoice should return `no_duplicate_found`. The second should return
+`exact_duplicate`, cite the first source record, list the matched fields, and
+remain `review_required` until a controller records a decision.
 
 ## Wiring into the PA
 
@@ -243,9 +282,14 @@ disclosure checklist (ON statutory / Atlantic best-practice), per-deal item
 tracking (Disclosed/Missing/N-A), LLM pre-fill from a forwarded deal doc, gap
 detection before close, audit trail. Assists — not legal/compliance sign-off.
 
-28 tests green (follow-up; review; lead incl. ADF parse; dealcheck: ON-statutory
+**Module 5 — Supplier Invoice Exception Desk (Phase 1):** deterministic exact,
+conflicting, and probable duplicate matching with source references, controller
+review, and an audit trail. No payment, posting, supplier-message, or vendor-master write.
+
+37 tests green (follow-up; review; lead incl. ADF parse; dealcheck: ON-statutory
 vs Atlantic-best-practice templates, item-id seeding + missing-required math,
-jurisdictions/from_email-prefill/lifecycle/close API).
+jurisdictions/from_email-prefill/lifecycle/close API; invoice-exception exact,
+conflicting and probable matches, controller review, audit and summary API).
 
 **Roadmap (per research):** a future PBS DMS integration (pull declined services
 / leads / deal docs directly, write-back), review-platform API integration for

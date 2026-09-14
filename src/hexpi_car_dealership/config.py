@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     review_db_path: str = "./data/reviews.db"       # Review Desk module
     lead_db_path: str = "./data/leads.db"           # Lead & Trade-in Desk module
     dealcheck_db_path: str = "./data/dealchecks.db" # Deal Disclosure Checker module
+    invoice_exception_db_path: str = "./data/invoice_exceptions.db"
     # Default disclosure jurisdiction for new deal checks (ON | NB | NS | PE | NL
     # | GENERAL). Set to the dealership's province.
     default_jurisdiction: str = "GENERAL"

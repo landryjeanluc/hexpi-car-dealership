@@ -17,7 +17,8 @@ def store(tmp_path):
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     from hexpi_car_dealership import config, main
-    for attr in ("db_path", "review_db_path", "lead_db_path", "dealcheck_db_path"):
+    for attr in ("db_path", "review_db_path", "lead_db_path", "dealcheck_db_path",
+                 "invoice_exception_db_path"):
         p = str(tmp_path / f"{attr}.db")
         monkeypatch.setattr(config.settings, attr, p)
         monkeypatch.setattr(main.settings, attr, p)
